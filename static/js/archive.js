@@ -1,10 +1,3 @@
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
-
-const supabase = createClient(
-  'https://dszvstvicuoeirrdpfjq.supabase.co',
-  'sb_publishable_FEFJpBSw0hi4qlRVlB8jmg_B9npCgCL'
-)
-
 const archiveMapElement = document.getElementById("archive-map");
 const popupBackdrop = document.querySelector(".popup-backdrop");
 const popupBox = document.querySelector(".pop-up-box");
@@ -14,7 +7,6 @@ const popupClose = document.querySelector(".close");
 const popupPrev = document.querySelector(".arrow.left");
 const popupNext = document.querySelector(".arrow.right");
 const THEME_STORAGE_KEY = "light-archive-theme";
-const ARCHIVE_CHANGE_STORAGE_KEY = "light-archive-data-change";
 const buttonSounds = [new Audio("static/sound/1.wav"), new Audio("static/sound/2.wav")];
 
 let currentTheme = getCurrentTheme();
@@ -25,56 +17,43 @@ let archiveMarkerClusterGroup = null;
 let archiveItems = [];
 const archiveMarkers = [];
 let nextButtonSoundIndex = 0;
-let isArchiveRefreshScheduled = false;
-
-function refreshArchivePage() {
-  if (isArchiveRefreshScheduled) return;
-  isArchiveRefreshScheduled = true;
-  window.setTimeout(() => window.location.reload(), 100);
-}
-
-window.addEventListener("storage", (event) => {
-  if (event.key === ARCHIVE_CHANGE_STORAGE_KEY) {
-    refreshArchivePage();
-  }
-});
-
-supabase
-  .channel("public-archives-changes")
-  .on(
-    "postgres_changes",
-    { event: "*", schema: "public", table: "archives" },
-    refreshArchivePage
-  )
-  .subscribe();
+let archiveSignature = "";
+let archiveDataUrl = "archives.json";
 
 async function loadArchiveItems() {
-  const { data, error } = await supabase
-    .from("archives")
-    .select("*")
-    .order("id", { ascending: true });
-
-  console.log("archives data:", data);
-  console.log("archives error:", error);
-
-  if (error) {
-    console.error("Failed to load archives:", error);
-    return [];
+  let response = await fetch(archiveDataUrl, { cache: "no-store" });
+  if (response.status === 404) {
+    archiveDataUrl = "api/archives";
+    response = await fetch(archiveDataUrl, { cache: "no-store" });
   }
-
+  if (!response.ok) throw new Error("사진 정보를 불러오지 못했습니다.");
+  const data = await response.json();
+  archiveSignature = JSON.stringify(data);
   const items = data.map((item) => ({
-      id: item.id,
-      lat: Number(item.latitude),
-      lng: Number(item.longitude),
-      dayImageSrc: item.day_image_url,
-      nightImageSrc: item.night_image_url,
-      imageAlt: "Archive image",
-      buttonSrc: "static/source/day/3.svg",
-      buttonAlt: "Toggle theme",
-      title: item.day_image_url || item.night_image_url || "Archive item",
-    }));
+    ...item,
+    imageAlt: `사진 ${item.id}`,
+    buttonSrc: "static/source/day/3.svg",
+    buttonAlt: "낮과 밤 전환",
+  }));
+  return [...sortItemsByProximity(items.filter(hasLocation)), ...items.filter(item => !hasLocation(item))];
+}
 
-  return sortItemsByProximity(items);
+function hasLocation(item) {
+  return Number.isFinite(item.lat) && Number.isFinite(item.lng);
+}
+
+async function watchArchive() {
+  try {
+    const response = await fetch(archiveDataUrl, { cache: "no-store" });
+    if (!response.ok) throw new Error("사진 폴더 연결을 확인해 주세요.");
+    const data = await response.json();
+    if (JSON.stringify(data) !== archiveSignature) window.location.reload();
+    document.getElementById("archive-status").textContent = data.length ? "" : "사진/day 또는 사진/night 폴더에 사진을 추가해 주세요.";
+  } catch (error) {
+    document.getElementById("archive-status").textContent = "사진 정보를 갱신하지 못했습니다. 연결을 확인해 주세요.";
+  } finally {
+    window.setTimeout(watchArchive, 3000);
+  }
 }
 
 function getGeographicDistance(a, b) {
@@ -204,7 +183,7 @@ function showItemAtIndex(index) {
 
   showPopup(nextItem);
 
-  if (archiveMapInstance) {
+  if (archiveMapInstance && hasLocation(nextItem)) {
     archiveMapInstance.panTo([nextItem.lat, nextItem.lng], {
       animate: true,
       duration: 0.6,
@@ -298,7 +277,7 @@ function renderArchiveMarkers() {
   const groups = [];
   const zoom = archiveMapInstance.getZoom();
 
-  archiveItems.forEach((item) => {
+  archiveItems.filter(hasLocation).forEach((item) => {
     const point = archiveMapInstance.project([item.lat, item.lng], zoom);
     const group = groups.find(
       (candidate) => point.distanceTo(candidate.point) <= 60,
@@ -367,18 +346,29 @@ if (popupButton) {
 }
 
 async function initMap() {
-  if (!archiveMapElement || !window.L) {
+  if (!archiveMapElement) {
     return;
   }
 
-  archiveItems = await loadArchiveItems();
+  try {
+    archiveItems = await loadArchiveItems();
+  } catch (error) {
+    document.getElementById("archive-status").textContent = "사진을 불러오지 못했습니다. 홈페이지 실행.command로 서버를 실행한 후 localhost:8000으로 접속해 주세요.";
+    return;
+  }
+  applyArchiveTheme(currentTheme);
+  window.setTimeout(watchArchive, 3000);
 
   if (archiveItems.length === 0) {
-    console.warn("No archive items found.");
+    document.getElementById("archive-status").textContent = "사진/day 또는 사진/night 폴더에 사진을 추가해 주세요.";
+  }
+
+  if (!window.L || !L.maplibreGL) {
+    document.getElementById("archive-status").textContent = "지도를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.";
     return;
   }
 
-  const initialItem = archiveItems[0];
+  const initialItem = archiveItems.find(hasLocation) || { lat: 37.5665, lng: 126.978 };
 
   archiveMapInstance = L.map("archive-map", {
     zoomControl: true,
@@ -399,7 +389,7 @@ async function initMap() {
 
   const markerBounds = [];
   archiveMarkerClusterGroup = L.layerGroup();
-  archiveItems.forEach((item) => {
+  archiveItems.filter(hasLocation).forEach((item) => {
     markerBounds.push([item.lat, item.lng]);
   });
 
