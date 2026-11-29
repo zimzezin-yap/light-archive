@@ -17,6 +17,20 @@
     <link rel="stylesheet" href="static/css/archive.css?v=11" />
   </head>
   <body>
+    <script>
+      if (location.protocol === "file:") {
+        document.addEventListener("DOMContentLoaded", () => {
+          const notice = document.createElement("div");
+          notice.style.cssText = "position:fixed;bottom:20px;left:20px;right:20px;z-index:9999;background:#fff;color:#111;border:1px solid;padding:20px;font:16px/1.6 sans-serif";
+          notice.append("사진을 보려면 프로젝트 폴더의 ‘홈페이지 실행.command’를 먼저 실행해 주세요. ");
+          const link = document.createElement("a");
+          link.href = "http://localhost:8000/";
+          link.textContent = "실행한 홈페이지 열기";
+          notice.append(link);
+          document.body.append(notice);
+        });
+      }
+    </script>
     <svg class="svg-filters" aria-hidden="true" focusable="false" width="0" height="0">
         <defs>
             <filter id="roughen">
@@ -37,6 +51,7 @@
             </filter>
         </defs>
     </svg>
+    <p id="archive-status" role="status"></p>
     <div id="archive-map" aria-label="Archive map"></div>
     <div class="box">
       <a href="index.html">조명에 대한 기록</a>
@@ -46,7 +61,7 @@
         <div class="arrow left"></div>
         <div class="arrow right"></div>
         <div class="content-group">
-            <img class="picture" src="static/image/day/1.jpg" alt="Picture 1">
+            <img class="picture"  alt="Picture 1">
             <img class="button" src="static/source/day/3.svg" alt="Picture 2">
         </div>
         <div class="close"></div>
@@ -58,7 +73,7 @@
     ></script>
     <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
     <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet/leaflet-maplibre-gl.js"></script>
-    <script type="module" src="static/js/archive.js?v=16"></script>
+    <script type="module" src="static/js/archive.js?v=17"></script>
   </body>
     
 </html>

@@ -7,6 +7,20 @@
     <link rel="stylesheet" href="static/css/main.css">
 </head>
 <body>
+    <script>
+      if (location.protocol === "file:") {
+        document.addEventListener("DOMContentLoaded", () => {
+          const notice = document.createElement("div");
+          notice.style.cssText = "position:fixed;bottom:20px;left:20px;right:20px;z-index:9999;background:#fff;color:#111;border:1px solid;padding:20px;font:16px/1.6 sans-serif";
+          notice.append("사진을 보려면 프로젝트 폴더의 ‘홈페이지 실행.command’를 먼저 실행해 주세요. ");
+          const link = document.createElement("a");
+          link.href = "http://localhost:8000/";
+          link.textContent = "실행한 홈페이지 열기";
+          notice.append(link);
+          document.body.append(notice);
+        });
+      }
+    </script>
     <svg class="svg-filters" aria-hidden="true" focusable="false" width="0" height="0">
         <defs>
             <filter id="roughen">
